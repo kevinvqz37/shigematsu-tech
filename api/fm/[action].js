@@ -214,6 +214,7 @@ async function licenseAction(action, req, res) {
 const DL_FILES = { mac: "/downloads/FaceMosaic-mac.zip", win: "/downloads/FaceMosaic-windows.zip" };
 async function download(req, res) {
   const os = req.query.os === "win" || req.query.os === "windows" ? "win" : "mac";
+  let counted = "fail";
   try {
     const price = await stripe(`/prices/${process.env.FM_PRICE_ID}`);
     const product = await stripe(`/products/${price.product}`);
@@ -227,9 +228,11 @@ async function download(req, res) {
     d.w[wk] = d.w[wk] || {}; d.w[wk][os] = (d.w[wk][os] || 0) + 1;
     for (const old of Object.keys(d.w).sort().slice(0, -8)) delete d.w[old]; // keep newest 8 weeks
     await stripe(`/products/${price.product}`, { method: "POST", form: { "metadata[fm_dl]": JSON.stringify(d) } });
+    counted = "ok";
   } catch (e) {
     console.error("fm download count", e.message);
   }
+  res.setHeader("X-FM-Count", counted);   // "ok" or "fail" (GET only; each check counts as a download)
   res.setHeader("Cache-Control", "no-store");
   return res.redirect(302, DL_FILES[os]);
 }
