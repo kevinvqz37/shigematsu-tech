@@ -210,12 +210,63 @@ async function licenseAction(action, req, res) {
 // Trial download counter. Counts live in the FaceMosaic product's Stripe metadata (key fm_dl),
 // so the weekly report can read them with no extra database:
 //   {"t":{"mac":12,"win":3},"w":{"2026-10-26":{"mac":4,"win":1}, ...}}   (w = week starting Monday, JST; last 8 kept)
+// A second key, fm_dl_src, says where trial downloads come from (so we can see who FaceMosaic appeals to):
+//   {"c":{"JP":5,"US":2},"s":{"google":3,"direct":4},"l":{"ja":5,"en":2},      all-time: country, source, page language
+//    "w":{"2026-12-07":{"c":{...},"s":{...},"l":{...}}}}                        same, per week (newest 2 weeks kept)
+// Country comes from Vercel's x-vercel-ip-country header; source and language come from the page (?src=&lang=),
+// which reads the visitor's referrer or utm_source. Stripe caps a metadata value at 500 characters, so the
+// smallest entries are folded into "_" (other) when it gets full.
 // Counting never blocks the download: on any error the file is still served.
+// Crawlers and link-preview bots are served the file but not counted.
 const DL_FILES = { mac: "/downloads/FaceMosaic-mac.zip", win: "/downloads/FaceMosaic-windows.zip" };
+const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|whatsapp|telegram|discord|skype|curl|wget|python|httpclient|headless|lighthouse/i;
+
+// referrer host / utm_source -> short source name
+function srcName(raw) {
+  let s = String(raw || "").toLowerCase().trim().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
+  if (!s) return "direct";
+  const families = [
+    [/^(direct|site)$/, null], [/(^|\.)google\./, "google"], [/(^|\.)bing\.com$/, "bing"], [/(^|\.)yahoo\./, "yahoo"],
+    [/duckduckgo/, "duckduckgo"], [/(^|\.)(x\.com|t\.co|twitter\.com)$/, "x"], [/youtu(\.be|be\.com)/, "youtube"],
+    [/facebook|^fb\.|^m\.facebook/, "facebook"], [/instagram/, "instagram"], [/reddit/, "reddit"], [/^note\.com$/, "note"],
+    [/blackmagicdesign/, "blackmagic-forum"], [/threads\.net/, "threads"], [/chatgpt|openai|perplexity|claude\.ai/, "ai-chat"],
+  ];
+  for (const [re, name] of families) if (re.test(s)) return name || s;
+  return s.replace(/[^a-z0-9.-]/g, "").slice(0, 24) || "other";
+}
+
+function bump(map, k) { map[k] = (map[k] || 0) + 1; }
+
+// keep the JSON under Stripe's 500-character metadata limit
+function fitSrc(d) {
+  const size = () => JSON.stringify(d).length;
+  for (const old of Object.keys(d.w).sort().slice(0, -2)) delete d.w[old];
+  for (let guard = 0; size() > 500 && guard < 200; guard++) {
+    const weeks = Object.keys(d.w).sort();
+    if (weeks.length > 1) { delete d.w[weeks[0]]; continue; }
+    // fold the smallest entry of the biggest map into "_"
+    const maps = [d.s, d.c, ...weeks.flatMap((k) => [d.w[k].s, d.w[k].c])]
+      .filter((m) => m && Object.keys(m).filter((k) => k !== "_").length > 1)
+      .sort((a, b) => JSON.stringify(b).length - JSON.stringify(a).length);
+    if (!maps.length) { d.w = {}; break; }
+    const m = maps[0];
+    const [k] = Object.entries(m).filter(([k]) => k !== "_").sort((a, b) => a[1] - b[1])[0];
+    m._ = (m._ || 0) + m[k]; delete m[k];
+  }
+  return d;
+}
+
 async function download(req, res) {
   const os = req.query.os === "win" || req.query.os === "windows" ? "win" : "mac";
   let counted = "fail";
   try {
+    if (BOT_UA.test(String(req.headers["user-agent"] || "")) || !req.headers["user-agent"]) {
+      counted = "bot";
+      throw Object.assign(new Error("bot, not counted"), { quiet: true });
+    }
+    const country = /^[A-Z]{2}$/.test(String(req.headers["x-vercel-ip-country"] || "")) ? req.headers["x-vercel-ip-country"] : "??";
+    const lang = req.query.lang === "ja" ? "ja" : req.query.lang === "en" ? "en" : "?";
+    const src = srcName(req.query.src);
     const price = await stripe(`/prices/${process.env.FM_PRICE_ID}`);
     const product = await stripe(`/products/${price.product}`);
     let d = {};
@@ -227,12 +278,25 @@ async function download(req, res) {
     d.t[os] = (d.t[os] || 0) + 1;
     d.w[wk] = d.w[wk] || {}; d.w[wk][os] = (d.w[wk][os] || 0) + 1;
     for (const old of Object.keys(d.w).sort().slice(0, -8)) delete d.w[old]; // keep newest 8 weeks
-    await stripe(`/products/${price.product}`, { method: "POST", form: { "metadata[fm_dl]": JSON.stringify(d) } });
+
+    let g = {};
+    try { g = JSON.parse(product.metadata?.fm_dl_src || "{}"); } catch { g = {}; }
+    g.c = g.c || {}; g.s = g.s || {}; g.l = g.l || {}; g.w = g.w || {};
+    bump(g.c, country); bump(g.s, src); bump(g.l, lang);
+    const gw = (g.w[wk] = g.w[wk] || {});
+    gw.c = gw.c || {}; gw.s = gw.s || {}; gw.l = gw.l || {};
+    bump(gw.c, country); bump(gw.s, src); bump(gw.l, lang);
+    fitSrc(g);
+
+    await stripe(`/products/${price.product}`, {
+      method: "POST",
+      form: { "metadata[fm_dl]": JSON.stringify(d), "metadata[fm_dl_src]": JSON.stringify(g) },
+    });
     counted = "ok";
   } catch (e) {
-    console.error("fm download count", e.message);
+    if (!e.quiet) console.error("fm download count", e.message);
   }
-  res.setHeader("X-FM-Count", counted);   // "ok" or "fail" (GET only; each check counts as a download)
+  res.setHeader("X-FM-Count", counted);   // "ok", "bot" or "fail" (GET only; each check counts as a download)
   res.setHeader("Cache-Control", "no-store");
   return res.redirect(302, DL_FILES[os]);
 }

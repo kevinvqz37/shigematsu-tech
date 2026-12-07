@@ -220,5 +220,32 @@ a{color:#ff7a6e}a:hover{color:#ffa49b}
 </footer>
 
 </div>
+<script>
+// Trial download tracking: pass the page language and where the visitor came from to the download counter,
+// and send a "trial_download" event to Google Analytics (country, city and source show up there too).
+(function () {
+  var LANG = "ja", src = "";
+  try { src = sessionStorage.getItem("fm_src") || ""; } catch (e) {}
+  if (!src) {
+    var p = new URLSearchParams(location.search);
+    src = p.get("utm_source") || p.get("ref") || "";
+    if (!src && document.referrer) {
+      try {
+        var h = new URL(document.referrer).hostname.replace(/^www\./, "");
+        src = h === location.hostname.replace(/^www\./, "") ? "site" : h;
+      } catch (e) {}
+    }
+    src = (src || "direct").slice(0, 60);
+    try { sessionStorage.setItem("fm_src", src); } catch (e) {}
+  }
+  document.querySelectorAll('a[href^="/api/fm/download"]').forEach(function (a) {
+    var os = /os=win/.test(a.getAttribute("href")) ? "win" : "mac";
+    a.href = "/api/fm/download?os=" + os + "&lang=" + LANG + "&src=" + encodeURIComponent(src);
+    a.addEventListener("click", function () {
+      if (window.gtag) gtag("event", "trial_download", { os: os, page_lang: LANG, traffic_src: src });
+    });
+  });
+})();
+</script>
 </body>
 </html>
