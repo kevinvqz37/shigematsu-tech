@@ -34,6 +34,9 @@
     },
     "api/social-status.js": {
       "includeFiles": "social/queue.json"
+    },
+    "api/mail.js": {
+      "maxDuration": 60
     }
   }
 }

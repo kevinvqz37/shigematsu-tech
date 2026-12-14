@@ -6,11 +6,13 @@
 //   GET  /api/trial?token=<FM_ADMIN_TOKEN>&format=csv   → the same as a CSV file (for a mailing tool)
 //
 // Uses FIREBASE_SERVICE_ACCOUNT and FM_ADMIN_TOKEN. The download itself is still served (and counted)
-// by /api/fm/download; this only records who asked for it.
+// by /api/fm/download; this only records who asked for it. A first sign-up also gets a welcome email
+// (when RESEND_API_KEY and MAIL_FROM are set; see api/_mail.js). Email the list from /api/mail?token=...
 
 const crypto = require("crypto");
 const { initializeApp, getApps, cert } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const mail = require("./_mail");
 
 function db() {
   if (!getApps().length) initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || "{}")) });
@@ -48,14 +50,22 @@ module.exports = async (req, res) => {
       const id = crypto.createHash("sha256").update(email).digest("hex").slice(0, 32);
       const ref = db().collection("trialLeads").doc(id);
       const now = FieldValue.serverTimestamp();
+      let isNew = false;
       await db().runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         const base = { email, last: now, lastOs: os, lang: String(b.lang || "").slice(0, 8),
                        src: String(b.src || "").slice(0, 60), country: String(req.headers["x-vercel-ip-country"] || ""),
                        consent: true, downloads: FieldValue.increment(1), [`os_${os}`]: FieldValue.increment(1) };
+        isNew = !snap.exists;
         if (snap.exists) tx.update(ref, base);
         else tx.set(ref, { ...base, first: now, unsubscribed: false });
       });
+      if (isNew && mail.configured()) {                 // welcome email with the download links; never blocks the download
+        try {
+          const lang = ja ? "ja" : "en", w = mail.WELCOME[lang];
+          await mail.sendBatch([mail.message(email, w.subject, w.body, lang, id)]);
+        } catch (e) { /* ignore */ }
+      }
       return res.status(200).json({ ok: true });
     }
 
