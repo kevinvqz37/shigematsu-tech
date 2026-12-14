@@ -36,6 +36,7 @@ a{color:#ff7a6e}a:hover{color:#ffa49b}
     <span style="font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 115%; font-size: 21px; letter-spacing: -0.01em">FaceMosaic</span>
   </a>
   <nav aria-label="Main" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; font-size: 15px">
+    <a href="#new" style="color: #e5483b; text-decoration: none; font-weight: 700">What's new</a>
     <a href="#how" style="color: #c9c5bd; text-decoration: none">How it works</a>
     <a href="#features" style="color: #c9c5bd; text-decoration: none">Features</a>
     <a href="#trial" style="color: #c9c5bd; text-decoration: none">Free trial</a>
@@ -59,6 +60,40 @@ a{color:#ff7a6e}a:hover{color:#ffa49b}
     <img src="/facemosaic/hero.jpg" width="1280" height="720" alt="A parking-lot vlog frame: two strangers' faces are mosaicked and labelled stranger, while the creator's face stays visible and is labelled you, kept." style="width: 100%; height: auto; display: block; border-radius: 14px; border: 1px solid #2a2a2e">
     <figcaption style="margin-top: 12px; font-size: 14px; color: #a8a49c">Real output from a 4K iPhone vlog. Strangers are mosaicked automatically, and the enrolled creator stays visible.</figcaption>
   </figure>
+</section>
+
+<section id="new" style="max-width: 1160px; margin: 0 auto; padding: 32px 24px 56px">
+  <div style="border: 1px solid #d6453b; background: #1a1213; border-radius: 16px; padding: 40px">
+  <p style="margin: 0 0 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.14em; color: #a8a49c; color: #e5483b">NEW IN VERSION 1.3</p>
+  <h2 style="margin: 0 0 14px; font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 108%; font-size: clamp(32px, 4vw, 48px); line-height: 1.05">Smarter with crowds. You stay in control.</h2>
+  <p style="margin: 0 0 32px; max-width: 720px; font-size: 18px; color: #c9c5bd">A free update for everyone. Download it again from this page and run the installer. Your people and settings are kept.</p>
+  <div style="display: flex; flex-wrap: wrap; gap: 32px 40px">
+    <div style="flex: 1 1 300px">
+      <h3 style="margin: 0 0 6px; font-size: 19px; font-weight: 700">See every visible face before it's saved</h3>
+      <p style="margin: 0; color: #c9c5bd">Before writing any video, FaceMosaic shows a sheet of every face it will leave visible, labelled by clip. Spot a mistake, correct it, then save.</p>
+    </div>
+    <div style="flex: 1 1 300px">
+      <h3 style="margin: 0 0 6px; font-size: 19px; font-weight: 700">Kids &amp; school events mode</h3>
+      <p style="margin: 0; color: #c9c5bd">Stricter matching for crowds of children who look alike. Every face left visible gets a red marker, so checking takes seconds.</p>
+    </div>
+    <div style="flex: 1 1 300px">
+      <h3 style="margin: 0 0 6px; font-size: 19px; font-weight: 700">Fix it both ways with markers</h3>
+      <p style="margin: 0; color: #c9c5bd">Drop a marker named <b>Mosaic</b> or <b>Keep</b> on a face and run again. When the two clash, mosaic always wins. Re-renders reuse the face search, so they're quick.</p>
+    </div>
+    <div style="flex: 1 1 300px">
+      <h3 style="margin: 0 0 6px; font-size: 19px; font-weight: 700">Remembers who you rejected</h3>
+      <p style="margin: 0; color: #c9c5bd">Hide a face once and FaceMosaic keeps hiding look-alikes of it in every other clip of the project.</p>
+    </div>
+    <div style="flex: 1 1 300px">
+      <h3 style="margin: 0 0 6px; font-size: 19px; font-weight: 700">Easier, cleaner face enrolment</h3>
+      <p style="margin: 0; color: #c9c5bd">Pick yourself from a numbered sheet of faces, add photos from several clips, and get a warning if a photo looks like someone else or two people (siblings, say) are too alike.</p>
+    </div>
+    <div style="flex: 1 1 300px">
+      <h3 style="margin: 0 0 6px; font-size: 19px; font-weight: 700">Fewer false mosaics</h3>
+      <p style="margin: 0; color: #c9c5bd">Signs, posters and hair ornaments no longer get a mosaic, and kept faces are covered whenever the match is unsure or another face overlaps them.</p>
+    </div>
+  </div>
+  </div>
 </section>
 
 <section style="border-top: 1px solid #222226; border-bottom: 1px solid #222226; background: #141417">
@@ -213,8 +248,27 @@ a{color:#ff7a6e}a:hover{color:#ffa49b}
   </div>
 </section>
 
+<section id="feedback" style="max-width: 1160px; margin: 0 auto; padding: 80px 24px 24px">
+  <div style="border: 1px solid #2a2a2e; background: #141417; border-radius: 16px; padding: 40px">
+    <p style="margin: 0 0 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.14em; color: #a8a49c">FEEDBACK</p>
+    <h2 style="margin: 0 0 16px; font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 108%; font-size: clamp(32px, 4vw, 48px); line-height: 1.05">Tell us what to improve.</h2>
+    <p style="margin: 0 0 24px; max-width: 720px; font-size: 18px; color: #c9c5bd">Found a face that slipped through, an idea, or a bug? Send it here. We read every message.</p>
+    <form id="fm-feedback" style="display: flex; flex-direction: column; gap: 14px; max-width: 720px">
+      <label style="display: flex; flex-direction: column; gap: 6px; color: #c9c5bd">Your message
+        <textarea name="message" required minlength="3" maxlength="4000" rows="5" style="width: 100%; box-sizing: border-box; background: #0e0e10; color: #f2efe9; border: 1px solid #4a4a50; border-radius: 10px; padding: 12px 14px; font: inherit; font-size: 16px; resize: vertical"></textarea></label>
+      <label style="display: flex; flex-direction: column; gap: 6px; color: #c9c5bd">Email (optional, if you'd like a reply)
+        <input name="email" type="email" maxlength="200" autocomplete="email" style="width: 100%; box-sizing: border-box; background: #0e0e10; color: #f2efe9; border: 1px solid #4a4a50; border-radius: 10px; padding: 12px 14px; font: inherit; font-size: 16px"></label>
+      <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position: absolute; left: -9999px; width: 1px; height: 1px">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px">
+        <button type="submit" style="background: #d6453b; color: #ffffff; border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: 17px; padding: 15px 26px; border-radius: 10px; min-height: 44px">Send feedback</button>
+        <span id="fm-feedback-status" role="status" aria-live="polite" style="color: #c9c5bd"></span>
+      </div>
+    </form>
+  </div>
+</section>
+
 <footer style="max-width: 1160px; margin: 0 auto; padding: 72px 24px 48px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; color: #a8a49c; font-size: 14px">
-  <span>© 2026 <a href="/" style="color: #a8a49c">Shigematsu Tech (重松テック)</a> · Tosu, Saga · <a href="/#contact" style="color: #a8a49c">Contact</a></span>
+  <span>© 2026 <a href="/" style="color: #a8a49c">Shigematsu Tech (重松テック)</a> · Tosu, Saga · <a href="#feedback" style="color: #a8a49c">Send feedback</a> · <a href="/#contact" style="color: #a8a49c">Contact</a></span>
   <span>DaVinci Resolve is a trademark of Blackmagic Design. FaceMosaic is not affiliated with Blackmagic Design.</span>
 </footer>
 
@@ -243,6 +297,25 @@ a{color:#ff7a6e}a:hover{color:#ffa49b}
     a.addEventListener("click", function () {
       if (window.gtag) gtag("event", "trial_download", { os: os, page_lang: LANG, traffic_src: src });
     });
+  });
+})();
+</script>
+<script>
+(function () {
+  var f = document.getElementById("fm-feedback"), s = document.getElementById("fm-feedback-status");
+  if (!f) return;
+  f.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var b = f.querySelector("button"); b.disabled = true; s.textContent = "";
+    fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: f.message.value, email: f.email.value, website: f.website.value, product: "facemosaic", lang: "en" }) })
+      .then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
+      .then(function (x) {
+        if (x[0] && x[1].ok) { f.reset(); s.textContent = 'Thanks! Your feedback was sent.'; s.style.color = "#7fd39a"; if (window.gtag) gtag("event", "feedback_sent", { page_lang: "en" }); }
+        else { s.textContent = (x[1] && x[1].error) || "Sorry, that didn't send. Please try again."; s.style.color = "#f08a80"; }
+      })
+      .catch(function () { s.textContent = "Sorry, that didn't send. Please try again."; s.style.color = "#f08a80"; })
+      .then(function () { b.disabled = false; });
   });
 })();
 </script>
