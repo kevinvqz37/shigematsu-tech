@@ -182,6 +182,15 @@ a{color:#ff7a6e}a:hover{color:#ffa49b}
     <p style="margin: 0 0 10px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.14em; color: #a8a49c">FREE TRIAL</p>
     <h2 style="margin: 0 0 16px; font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 108%; font-size: clamp(32px, 4vw, 48px); line-height: 1.05">Try it on your own footage first.</h2>
     <p style="margin: 0 0 28px; max-width: 720px; font-size: 18px; color: #c9c5bd">The trial is the full app. Every feature works, with no time limit. The only difference: videos get a small “FaceMosaic TRIAL” mark in the corner. Buy a key when you’re happy, and FaceMosaic re-renders clean versions.</p>
+    <div id="fm-gate" style="display: flex; flex-direction: column; gap: 12px; margin: 0 0 22px; max-width: 720px">
+      <p style="margin: 0; color: #f2efe9; font-weight: 700">Enter your email to download the free trial.</p>
+      <label style="display: flex; flex-direction: column; gap: 6px; color: #c9c5bd">Your email
+        <input id="fm-gate-email" type="email" required maxlength="200" autocomplete="email" placeholder="you@example.com" style="width: 100%; max-width: 420px; box-sizing: border-box; background: #0e0e10; color: #f2efe9; border: 1px solid #4a4a50; border-radius: 10px; padding: 12px 14px; font: inherit; font-size: 16px"></label>
+      <label style="display: flex; gap: 10px; align-items: flex-start; color: #c9c5bd; font-size: 15px; cursor: pointer">
+        <input id="fm-gate-consent" type="checkbox" style="width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: #d6453b">Email me the occasional FaceMosaic update or offer. Unsubscribe any time; your address is never shared.</label>
+      <input id="fm-gate-hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position: absolute; left: -9999px; width: 1px; height: 1px">
+      <span id="fm-gate-status" role="status" aria-live="polite" style="color: #f08a80"></span>
+    </div>
     <div style="display: flex; flex-wrap: wrap; gap: 14px">
       <a href="/api/fm/download?os=mac" download style="background: #f2efe9; color: #0e0e10; text-decoration: none; font-weight: 700; font-size: 17px; padding: 15px 26px; border-radius: 10px; min-height: 44px; box-sizing: border-box; display: inline-flex; align-items: center">Download for Mac</a>
       <a href="/api/fm/download?os=win" download style="border: 1.5px solid #4a4a50; color: #f2efe9; text-decoration: none; font-weight: 500; font-size: 17px; padding: 15px 26px; border-radius: 10px; min-height: 44px; box-sizing: border-box; display: inline-flex; align-items: center">Download for Windows (beta)</a>
@@ -273,6 +282,41 @@ a{color:#ff7a6e}a:hover{color:#ffa49b}
 </footer>
 
 </div>
+<script>
+// Trial downloads need an email first (saved by /api/trial). Runs before the download counter's click handler.
+(function () {
+  var L = "en", MSG = { email: 'Please enter a valid email address.', cons: 'Please tick the box to continue.', err: 'Something went wrong. Please try again.' };
+  var em = document.getElementById("fm-gate-email"), co = document.getElementById("fm-gate-consent"),
+      hp = document.getElementById("fm-gate-hp"), st = document.getElementById("fm-gate-status");
+  if (!em) return;
+  var busy = false;
+  document.querySelectorAll('a[href^="/api/fm/download"]').forEach(function (a) {
+    a.addEventListener("click", function (e) {
+      if (a.dataset.ok) { delete a.dataset.ok; return; }      // email saved: let the download (and counter) run
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (busy) return;
+      st.textContent = "";
+      var email = em.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { st.textContent = MSG.email; em.focus(); return; }
+      if (!co.checked) { st.textContent = MSG.cons; co.focus(); return; }
+      busy = true;
+      var os = /os=win/.test(a.getAttribute("href")) ? "win" : "mac", src = "";
+      try { src = sessionStorage.getItem("fm_src") || ""; } catch (x) {}
+      fetch("/api/trial", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email, consent: true, os: os, lang: L, src: src, website: hp.value }) })
+        .then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
+        .then(function (x) {
+          if (x[0] && x[1].ok) {
+            if (window.gtag) gtag("event", "trial_signup", { os: os, page_lang: L });
+            a.dataset.ok = "1"; a.click();
+          } else st.textContent = (x[1] && x[1].error) || MSG.err;
+        })
+        .catch(function () { st.textContent = MSG.err; })
+        .then(function () { busy = false; });
+    }, true);
+  });
+})();
+</script>
 <script>
 // Trial download tracking: pass the page language and where the visitor came from to the download counter,
 // and send a "trial_download" event to Google Analytics (country, city and source show up there too).

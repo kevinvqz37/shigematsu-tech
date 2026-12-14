@@ -1,0 +1,92 @@
+// FaceMosaic trial sign-ups: the trial download asks for an email first.
+//
+//   POST /api/trial   JSON: email, consent (must be true), os (mac|win), lang, src, website (honeypot)
+//                     → saved in Firestore collection "trialLeads" (one document per email; repeat downloads add up)
+//   GET  /api/trial?token=<FM_ADMIN_TOKEN>              → the owner's list, newest first
+//   GET  /api/trial?token=<FM_ADMIN_TOKEN>&format=csv   → the same as a CSV file (for a mailing tool)
+//
+// Uses FIREBASE_SERVICE_ACCOUNT and FM_ADMIN_TOKEN. The download itself is still served (and counted)
+// by /api/fm/download; this only records who asked for it.
+
+const crypto = require("crypto");
+const { initializeApp, getApps, cert } = require("firebase-admin/app");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+
+function db() {
+  if (!getApps().length) initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || "{}")) });
+  return getFirestore();
+}
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const csv = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function sameToken(a, b) {
+  if (!a || !b) return false;
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+function body(req) {
+  if (req.body && typeof req.body === "object") return req.body;
+  try { return JSON.parse(req.body || "{}"); } catch (e) { return {}; }
+}
+
+module.exports = async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    if (req.method === "POST") {
+      const b = body(req);
+      if (b.website) return res.status(200).json({ ok: true });            // honeypot
+      const email = String(b.email || "").trim().toLowerCase().slice(0, 200);
+      const ja = b.lang === "ja";
+      if (!EMAIL.test(email))
+        return res.status(400).json({ ok: false, error: ja ? "メールアドレスを確認してください。" : "Please enter a valid email address." });
+      if (b.consent !== true)
+        return res.status(400).json({ ok: false, error: ja ? "チェックボックスにチェックを入れてください。" : "Please tick the box to continue." });
+      const os = b.os === "win" ? "win" : "mac";
+      const id = crypto.createHash("sha256").update(email).digest("hex").slice(0, 32);
+      const ref = db().collection("trialLeads").doc(id);
+      const now = FieldValue.serverTimestamp();
+      await db().runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const base = { email, last: now, lastOs: os, lang: String(b.lang || "").slice(0, 8),
+                       src: String(b.src || "").slice(0, 60), country: String(req.headers["x-vercel-ip-country"] || ""),
+                       consent: true, downloads: FieldValue.increment(1), [`os_${os}`]: FieldValue.increment(1) };
+        if (snap.exists) tx.update(ref, base);
+        else tx.set(ref, { ...base, first: now, unsubscribed: false });
+      });
+      return res.status(200).json({ ok: true });
+    }
+
+    if (req.method === "GET") {
+      const url = new URL(req.url, "http://x");
+      if (!sameToken(url.searchParams.get("token"), process.env.FM_ADMIN_TOKEN)) return res.status(404).end("Not found");
+      const snap = await db().collection("trialLeads").orderBy("last", "desc").limit(1000).get();
+      const list = [];
+      snap.forEach((d) => list.push(d.data()));
+      const day = (t) => (t && t.toDate ? t.toDate().toISOString().slice(0, 10) : "");
+      if (url.searchParams.get("format") === "csv") {
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", 'attachment; filename="facemosaic-trial-emails.csv"');
+        return res.end("email,first,last,downloads,mac,win,lang,country,source,unsubscribed\n" + list.map((f) =>
+          [f.email, day(f.first), day(f.last), f.downloads || 0, f.os_mac || 0, f.os_win || 0, f.lang, f.country, f.src, !!f.unsubscribed]
+            .map(csv).join(",")).join("\n") + "\n");
+      }
+      const rows = list.map((f) => `<tr><td>${esc(f.email)}</td><td>${esc(day(f.first))}</td><td>${esc(day(f.last))}</td>` +
+        `<td>${f.downloads || 0} (Mac ${f.os_mac || 0} · Win ${f.os_win || 0})</td><td>${esc(f.lang)} ${esc(f.country)}</td>` +
+        `<td>${esc(f.src)}</td><td>${f.unsubscribed ? "yes" : ""}</td></tr>`).join("");
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("X-Robots-Tag", "noindex");
+      return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trial sign-ups</title><style>body{font:14px -apple-system,sans-serif;margin:16px;color:#111}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:6px;text-align:left}</style>
+<h2>FaceMosaic trial sign-ups (${list.length})</h2><p><a href="?token=${esc(url.searchParams.get("token"))}&format=csv">Download CSV</a></p>
+<table><tr><th>Email</th><th>First</th><th>Last</th><th>Downloads</th><th>Lang / country</th><th>Source</th><th>Unsubscribed</th></tr>${rows}</table>`);
+    }
+
+    res.setHeader("Allow", "GET, POST");
+    return res.status(405).end();
+  } catch (e) {
+    return res.status(500).json({ ok: false, error: "Something went wrong. Please try again." });
+  }
+};
