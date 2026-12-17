@@ -13,6 +13,12 @@ const crypto = require("crypto");
 const { initializeApp, getApps, cert } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const mail = require("./_mail");
+const { allow, clientIp } = require("./_limit");
+
+// Abuse limits: sign-ups per visitor IP, and welcome emails per day overall, so a script
+// can't make us email thousands of strangers (that would wreck the sending domain's reputation).
+const SIGNUPS_PER_IP_HOUR = 5;
+const WELCOME_EMAILS_PER_DAY = parseInt(process.env.WELCOME_EMAILS_PER_DAY || "200", 10);
 
 function db() {
   if (!getApps().length) initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || "{}")) });
@@ -46,6 +52,8 @@ module.exports = async (req, res) => {
         return res.status(400).json({ ok: false, error: ja ? "メールアドレスを確認してください。" : "Please enter a valid email address." });
       if (b.consent !== true)
         return res.status(400).json({ ok: false, error: ja ? "チェックボックスにチェックを入れてください。" : "Please tick the box to continue." });
+      if (!(await allow("trial-ip", clientIp(req), SIGNUPS_PER_IP_HOUR, 3600)))
+        return res.status(429).json({ ok: false, error: ja ? "しばらくしてからもう一度お試しください。" : "Too many sign-ups from here. Please try again later." });
       const os = b.os === "win" ? "win" : "mac";
       const id = crypto.createHash("sha256").update(email).digest("hex").slice(0, 32);
       const ref = db().collection("trialLeads").doc(id);
@@ -60,7 +68,7 @@ module.exports = async (req, res) => {
         if (snap.exists) tx.update(ref, base);
         else tx.set(ref, { ...base, first: now, unsubscribed: false });
       });
-      if (isNew && mail.configured()) {                 // welcome email with the download links; never blocks the download
+      if (isNew && mail.configured() && (await allow("welcome-mail", "all", WELCOME_EMAILS_PER_DAY, 86400))) {                 // welcome email with the download links; never blocks the download
         try {
           const lang = ja ? "ja" : "en", w = mail.WELCOME[lang];
           await mail.sendBatch([mail.message(email, w.subject, w.body, lang, id)]);

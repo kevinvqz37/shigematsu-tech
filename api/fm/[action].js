@@ -26,6 +26,12 @@
 // computers, and are switched off by adding the label to FM_REVOKED.
 
 const crypto = require("crypto");
+const { allow, clientIp } = require("../_limit");
+
+// Each counted download writes to Stripe. Only the first few per visitor IP per day are counted,
+// so a loop can't push the Stripe account into rate limiting (which would also break license
+// checks for paying customers). Extra downloads are still served, just not counted.
+const COUNTED_DL_PER_IP_DAY = 3;
 
 const STRIPE = "https://api.stripe.com/v1";
 const MAX_MACS = parseInt(process.env.FM_MAX_MACS || "2", 10);
@@ -264,6 +270,10 @@ async function download(req, res) {
       counted = "bot";
       throw Object.assign(new Error("bot, not counted"), { quiet: true });
     }
+    if (!(await allow("dl-ip", clientIp(req), COUNTED_DL_PER_IP_DAY, 86400))) {
+      counted = "limit";
+      throw Object.assign(new Error("over the per-IP count limit"), { quiet: true });
+    }
     const country = /^[A-Z]{2}$/.test(String(req.headers["x-vercel-ip-country"] || "")) ? req.headers["x-vercel-ip-country"] : "??";
     const lang = req.query.lang === "ja" ? "ja" : req.query.lang === "en" ? "en" : "?";
     const src = srcName(req.query.src);
@@ -296,7 +306,7 @@ async function download(req, res) {
   } catch (e) {
     if (!e.quiet) console.error("fm download count", e.message);
   }
-  res.setHeader("X-FM-Count", counted);   // "ok", "bot" or "fail" (GET only; each check counts as a download)
+  res.setHeader("X-FM-Count", counted);   // "ok", "bot", "limit" or "fail" (GET only; each check counts as a download)
   res.setHeader("Cache-Control", "no-store");
   return res.redirect(302, DL_FILES[os]);
 }
