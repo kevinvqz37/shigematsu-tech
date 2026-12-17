@@ -1,15 +1,11 @@
 // The owner's page for emailing the FaceMosaic trial list.
-//   GET  /api/mail?token=<FM_ADMIN_TOKEN>   → write a message, send a test to yourself, then send to the list
-//   POST /api/mail                           → (from that page) token, subject, body, audience, action=test|send, test_to, sure
+//   GET  /api/mail   → write a message, send a test to yourself, then send to the list (sign in at /api/admin first)
+//   POST /api/mail   → (from that page) subject, body, audience, action=test|send, test_to, sure
 // Unsubscribed addresses are always skipped. Every email carries an unsubscribe link.
-const crypto = require("crypto");
 const { FieldValue } = require("firebase-admin/firestore");
 const { db, configured, esc, leadId, message, sendBatch } = require("./_mail");
+const { requireAdmin, cookieOk } = require("./_admin");
 
-function tokenOk(t) {
-  const a = Buffer.from(String(t || "")), b = Buffer.from(String(process.env.FM_ADMIN_TOKEN || ""));
-  return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
-}
 
 function form(req) {
   if (req.body && typeof req.body === "object") return req.body;
@@ -29,7 +25,7 @@ async function audience(which) {
   return out;
 }
 
-function page(token, counts, note, v = {}) {
+function page(counts, note, v = {}) {
   const inp = "width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccc;border-radius:8px;font:inherit";
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Email the trial list</title>
 <body style="font:15px/1.5 -apple-system,sans-serif;max-width:680px;margin:24px auto;padding:0 16px;color:#111">
@@ -38,7 +34,6 @@ ${configured() ? "" : `<p style="background:#fde8e8;padding:10px;border-radius:8
 ${note ? `<p style="background:#eef6ee;padding:10px;border-radius:8px">${note}</p>` : ""}
 <p>Subscribed: <b>${counts.all}</b> (English ${counts.en} · Japanese ${counts.ja}). Unsubscribed people are never emailed.</p>
 <form method="post" action="/api/mail" style="display:flex;flex-direction:column;gap:12px">
-<input type="hidden" name="token" value="${esc(token)}">
 <label>Send to <select name="audience" style="padding:8px"><option value="all">Everyone</option><option value="en"${v.audience === "en" ? " selected" : ""}>English sign-ups</option><option value="ja"${v.audience === "ja" ? " selected" : ""}>Japanese sign-ups</option></select></label>
 <label>Subject<input name="subject" required maxlength="150" value="${esc(v.subject || "")}" style="${inp}"></label>
 <label>Message (plain text; a blank line starts a new paragraph; links work)<textarea name="body" required rows="12" style="${inp}">${esc(v.body || "")}</textarea></label>
@@ -56,32 +51,35 @@ module.exports = async (req, res) => {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   try {
     const b = req.method === "POST" ? form(req) : {};
-    const token = req.method === "POST" ? b.token : new URL(req.url, "http://x").searchParams.get("token");
-    if (!tokenOk(token)) return res.status(404).end("Not found");
+    // Owner cookie from /api/admin. POSTs need it too (SameSite=Strict, so other sites can't post here).
+    if (req.method === "POST" ? !cookieOk(req) : !requireAdmin(req, res)) {
+      if (!res.writableEnded) res.status(404).end("Not found");
+      return;
+    }
     const all = await audience("all");
     const counts = { all: all.length, en: all.filter((x) => x.lang === "en").length, ja: all.filter((x) => x.lang === "ja").length };
-    if (req.method !== "POST") return res.end(page(token, counts, ""));
+    if (req.method !== "POST") return res.end(page(counts, ""));
 
     const subject = String(b.subject || "").trim().slice(0, 150), body = String(b.body || "").trim();
     const which = ["en", "ja"].includes(b.audience) ? b.audience : "all";
-    if (!subject || !body) return res.end(page(token, counts, "Write a subject and a message first.", b));
-    if (!configured()) return res.end(page(token, counts, "Sending isn't set up yet (see the note above).", b));
+    if (!subject || !body) return res.end(page(counts, "Write a subject and a message first.", b));
+    if (!configured()) return res.end(page(counts, "Sending isn't set up yet (see the note above).", b));
 
     if (b.action === "test") {
       const to = String(b.test_to || "").trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return res.end(page(token, counts, "Enter a test address.", b));
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return res.end(page(counts, "Enter a test address.", b));
       await sendBatch([message(to, "[TEST] " + subject, body, which === "ja" ? "ja" : "en", leadId(to))]);
-      return res.end(page(token, counts, `Test sent to ${esc(to)}. Check it, tick “I checked the test”, then send to the list.`, b));
+      return res.end(page(counts, `Test sent to ${esc(to)}. Check it, tick “I checked the test”, then send to the list.`, b));
     }
     if (b.action === "send") {
-      if (!b.sure) return res.end(page(token, counts, "Send a test first, then tick “I checked the test”.", b));
+      if (!b.sure) return res.end(page(counts, "Send a test first, then tick “I checked the test”.", b));
       const list = await audience(which);
-      if (!list.length) return res.end(page(token, counts, "Nobody to send to.", b));
+      if (!list.length) return res.end(page(counts, "Nobody to send to.", b));
       const sent = await sendBatch(list.map((x) => message(x.email, subject, body, x.lang, x.id)));
       await db().collection("mailings").add({ subject, body, audience: which, sent, at: FieldValue.serverTimestamp() });
-      return res.end(page(token, counts, `Sent to ${sent} ${sent === 1 ? "person" : "people"}.`));
+      return res.end(page(counts, `Sent to ${sent} ${sent === 1 ? "person" : "people"}.`));
     }
-    return res.end(page(token, counts, "", b));
+    return res.end(page(counts, "", b));
   } catch (e) {
     return res.status(500).end(`Error: ${esc(e.message)}`);
   }

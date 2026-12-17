@@ -2,13 +2,14 @@
 //
 //   POST /api/feedback   JSON or form body: message (required), email (optional), product, lang, website (honeypot)
 //                        → stored in Firestore collection "feedback"
-//   GET  /api/feedback?token=<FM_ADMIN_TOKEN>   → the owner's list of recent feedback (newest first)
+//   GET  /api/feedback   → the owner's list of recent feedback, newest first (sign in at /api/admin first)
 //
 // Uses FIREBASE_SERVICE_ACCOUNT (same project as the social bot) and FM_ADMIN_TOKEN.
 
-const crypto = require("crypto");
 const { initializeApp, getApps, cert } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+
+const { requireAdmin } = require("./_admin");
 
 const PRODUCTS = new Set(["facemosaic", "dispatchos", "castwise", "other"]);
 
@@ -19,11 +20,6 @@ function db() {
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-function sameToken(a, b) {
-  if (!a || !b) return false;
-  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
-  return x.length === y.length && crypto.timingSafeEqual(x, y);
-}
 
 async function readBody(req) {
   if (req.body && typeof req.body === "object") return req.body;
@@ -56,7 +52,7 @@ module.exports = async (req, res) => {
 
     if (req.method === "GET") {
       const url = new URL(req.url, "http://x");
-      if (!sameToken(url.searchParams.get("token"), process.env.FM_ADMIN_TOKEN)) return res.status(404).end("Not found");
+      if (!requireAdmin(req, res)) return;   // owner cookie from /api/admin (old ?token= links are converted)
       const snap = await db().collection("feedback").orderBy("created", "desc").limit(200).get();
       let rows = "";
       snap.forEach((d) => {

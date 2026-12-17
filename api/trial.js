@@ -2,8 +2,8 @@
 //
 //   POST /api/trial   JSON: email, consent (must be true), os (mac|win), lang, src, website (honeypot)
 //                     → saved in Firestore collection "trialLeads" (one document per email; repeat downloads add up)
-//   GET  /api/trial?token=<FM_ADMIN_TOKEN>              → the owner's list, newest first
-//   GET  /api/trial?token=<FM_ADMIN_TOKEN>&format=csv   → the same as a CSV file (for a mailing tool)
+//   GET  /api/trial              → the owner's list, newest first (sign in at /api/admin first)
+//   GET  /api/trial?format=csv   → the same as a CSV file (for a mailing tool)
 //
 // Uses FIREBASE_SERVICE_ACCOUNT and FM_ADMIN_TOKEN. The download itself is still served (and counted)
 // by /api/fm/download; this only records who asked for it. A first sign-up also gets a welcome email
@@ -13,6 +13,7 @@ const crypto = require("crypto");
 const { initializeApp, getApps, cert } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const mail = require("./_mail");
+const { requireAdmin } = require("./_admin");
 const { allow, clientIp } = require("./_limit");
 
 // Abuse limits: sign-ups per visitor IP, and welcome emails per day overall, so a script
@@ -29,11 +30,6 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const csv = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-function sameToken(a, b) {
-  if (!a || !b) return false;
-  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
-  return x.length === y.length && crypto.timingSafeEqual(x, y);
-}
 
 function body(req) {
   if (req.body && typeof req.body === "object") return req.body;
@@ -79,7 +75,7 @@ module.exports = async (req, res) => {
 
     if (req.method === "GET") {
       const url = new URL(req.url, "http://x");
-      if (!sameToken(url.searchParams.get("token"), process.env.FM_ADMIN_TOKEN)) return res.status(404).end("Not found");
+      if (!requireAdmin(req, res)) return;   // owner cookie from /api/admin (old ?token= links are converted)
       const snap = await db().collection("trialLeads").orderBy("last", "desc").limit(1000).get();
       const list = [];
       snap.forEach((d) => list.push(d.data()));
@@ -98,7 +94,7 @@ module.exports = async (req, res) => {
       res.setHeader("X-Robots-Tag", "noindex");
       return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Trial sign-ups</title><style>body{font:14px -apple-system,sans-serif;margin:16px;color:#111}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:6px;text-align:left}</style>
-<h2>FaceMosaic trial sign-ups (${list.length})</h2><p><a href="?token=${esc(url.searchParams.get("token"))}&format=csv">Download CSV</a></p>
+<h2>FaceMosaic trial sign-ups (${list.length})</h2><p><a href="?format=csv">Download CSV</a></p>
 <table><tr><th>Email</th><th>First</th><th>Last</th><th>Downloads</th><th>Lang / country</th><th>Source</th><th>Unsubscribed</th></tr>${rows}</table>`);
     }
 
