@@ -78,5 +78,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/fax",
+      "destination": "/api/go?c=fax-dm2"
+    }
   ]
 }
