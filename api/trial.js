@@ -27,7 +27,13 @@ function db() {
 }
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const csv = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
+// CSV cell. A value starting with = + - @ (or tab / CR) is prefixed with ' so Excel, Numbers and Google Sheets
+// show it as text instead of running it as a formula: sign-up fields (email, src) are typed by visitors.
+const csv = (s) => {
+  let v = String(s ?? "");
+  if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+  return `"${v.replace(/"/g, '""')}"`;
+};
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 
