@@ -160,7 +160,8 @@ function dueItems(queue, now) {
 }
 
 module.exports = async (req, res) => {
-  if (!process.env.CRON_SECRET || req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
+  const want = Buffer.from(`Bearer ${process.env.CRON_SECRET || ""}`), got = Buffer.from(String(req.headers.authorization || ""));
+  if (!process.env.CRON_SECRET || want.length !== got.length || !crypto.timingSafeEqual(want, got)) {   // timing-safe
     return res.status(401).json({ error: "unauthorized" });
   }
   const live = process.env.SOCIAL_LIVE === "true";
